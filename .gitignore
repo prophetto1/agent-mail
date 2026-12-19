@@ -9,9 +9,19 @@
 !/mail-hook.mjs
 !/mail-hook-cc.mjs
 !/mail.ps1
+!/identity.mjs
+!/rooms.mjs
+!/room.mjs
+!/server.mjs
+!/web/
+/web/*
+!/web/index.html
+!/web/style.css
+!/web/app.js
 !/test/
 /test/*
 !/test/mail.test.mjs
+!/test/rooms.test.mjs
 
 # Runtime data is private even when moved under another directory.
 identities.json

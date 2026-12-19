@@ -25,18 +25,23 @@ function Get-Slug([string]$text) {
 }
 
 function Resolve-Agent([string]$name) {
-  $raw = $name.Trim().TrimStart('@').ToLowerInvariant()
-  $mapFile = Join-Path $Root 'identities.json'
-  if (Test-Path -LiteralPath $mapFile) {
+  $raw = $name.Trim().TrimStart('@')
+  $resolved = $raw
+  foreach ($source in @('identities.json', 'participants.local.json')) {
+    $mapFile = Join-Path $Root $source
+    if (-not (Test-Path -LiteralPath $mapFile)) { continue }
     $map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($p in $map.agents.PSObject.Properties) {
-      if ($p.Name.ToLowerInvariant() -eq $raw) { return $p.Name }
-      foreach ($a in @($p.Value.aliases)) {
-        if ($a.ToLowerInvariant() -eq $raw) { return $p.Name }
+      if ($p.Name -eq $raw -or @($p.Value.aliases) -contains $raw) {
+        $resolved = $p.Name
       }
     }
   }
-  return $name.Trim()
+  if ($resolved -notmatch '^[a-z0-9][a-z0-9._-]{0,62}\z' -or $resolved.EndsWith('.') -or
+      $resolved -match '^(com[0-9]|lpt[0-9]|aux|con|prn|nul)(\.|$)') {
+    throw 'Invalid participant ID'
+  }
+  return $resolved
 }
 
 switch ($Command) {
@@ -55,9 +60,11 @@ switch ($Command) {
     $now = Get-Date
     $stamp = $now.ToString('yyyyMMdd-HHmmss')
     $ts = $now.ToString('yyyy-MM-dd HH:mm')
+    $Subject = ($Subject -replace '[\r\n]+', ' ').Trim()
+    $Thread = ($Thread -replace '[\r\n]+', ' ').Trim()
     $slug = Get-Slug $Subject
     if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
-    $name = "$stamp-from-$sender-$slug.md"
+    $name = "$stamp-from-$sender-$slug-$([guid]::NewGuid()).md"
     foreach ($target in $targets) {
       $dir = Join-Path $InboxRoot $target
       if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -72,6 +79,7 @@ switch ($Command) {
   }
   'inbox' {
     if (-not $For) { throw 'inbox needs -For <recipient>' }
+    $For = Resolve-Agent $For
     $dir = Join-Path $InboxRoot $For
     if (-not (Test-Path -LiteralPath $dir)) { Write-Output "(empty - no inbox folder for $For yet)"; break }
     $files = Get-ChildItem -LiteralPath $dir -Filter *.md -File | Sort-Object Name
@@ -85,6 +93,8 @@ switch ($Command) {
   }
   'read' {
     if (-not $For -or -not $File) { throw 'read needs -For <recipient> and -File <filename>' }
+    $For = Resolve-Agent $For
+    if ($File -notmatch '^[^\\/:]+\.md\z') { throw 'Use a .md filename from the inbox' }
     $path = Join-Path (Join-Path $InboxRoot $For) $File
     Get-Content -LiteralPath $path -Raw -Encoding UTF8
   }

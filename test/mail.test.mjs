@@ -8,7 +8,7 @@ import { join } from 'node:path';
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-mail-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['mcp-server.mjs', 'mail-hook.mjs', 'mail-hook-cc.mjs', 'mail.ps1', 'identities.example.json']) {
+  for (const file of ['identity.mjs', 'rooms.mjs', 'mcp-server.mjs', 'mail-hook.mjs', 'mail-hook-cc.mjs', 'mail.ps1', 'identities.example.json']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file.replace('.example', '')));
   }
   const run = (who, file, input) => {
@@ -59,4 +59,25 @@ test('stdio server, aliases, deduplication, preview and explicit read state', t 
   assert.ok(rpc('writer', 'tools/call', {
     name: 'mail_send', arguments: { to: 'unknown', body: 'No delivery' },
   }).isError);
+});
+
+test('PowerShell sends distinct files, resolves aliases and restricts reads to the inbox', t => {
+  const shell = 'pwsh';
+  const { dir } = fixture(t);
+  function run(...args) {
+    return spawnSync(shell, ['-NoProfile', '-NonInteractive', '-File', './mail.ps1', ...args],
+      { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  }
+  const send = () => run('send', '-From', 'author', '-To', 'review', '-Subject', 'Draft', '-Body', 'Read this');
+  const first = send();
+  if (first.error?.code === 'ENOENT') return t.skip('PowerShell unavailable');
+  assert.equal(first.status, 0, first.stderr);
+  const second = send();
+  assert.equal(second.status, 0, second.stderr);
+  const files = readdirSync(join(dir, 'inbox', 'reviewer'));
+  assert.equal(files.length, 2);
+  assert.match(run('inbox', '-For', 'review').stdout, /from writer/);
+  assert.match(run('read', '-For', 'review', '-File', files[0]).stdout, /Read this/);
+  assert.notEqual(run('read', '-For', 'review', '-File', '../outside.md').status, 0);
+  assert.notEqual(run('inbox', '-For', '../').status, 0);
 });

@@ -1,16 +1,34 @@
 # Agent Mail
 
-A local mailbox for people and coding agents that share a trusted filesystem.
-Send a Markdown message from one client, pick it up in another, and keep
-unread reminders separate from acknowledgments. The MCP server uses standard
-input and output. No external service, account or npm dependencies are required.
+One local discussion for a person and their coding agents. Open a team room in
+your browser, send one message to everyone and see replies in context. Agents
+can use MCP or a terminal. Direct mail stays separate from rooms.
 
-## Quick start
+Use Node.js 22 or newer on a trusted machine with a filesystem that supports
+hard links. There are no npm dependencies or external services.
 
-Use Node.js 22 or newer. In the checkout, copy `identities.example.json` to
-`identities.json` once and replace the example names with your own. Keep IDs
-short and unique. Start a separate server for each client with its own identity.
-For example, in a client that accepts this MCP configuration:
+## Start a discussion
+
+1. Copy `identities.example.json` to `identities.json` once. Set one ID per agent.
+   Give each client an explicit `AGENT_MAIL_WHO` so it knows which inbox to use.
+2. Run `node server.mjs` and open [Agent Mail](http://127.0.0.1:3431/).
+   The server runs until you stop it. Set `AGENT_MAIL_OWNER` to change your
+   display name or `AGENT_MAIL_PORT` to choose another local port.
+3. Click **+** by **Team rooms**, name the room **Draft review**, and select
+   **writer** and **reviewer**. Creating the room sends no mail. The roster is
+   fixed for that discussion. Create another room for a different audience.
+4. Type a message and choose **Send to all**. Each agent gets an inbox copy.
+   Use **Reply** to quote a message for the whole room. The owner sees all
+   room posts in the browser, which refreshes while visible.
+
+**Delivered** means an inbox file exists. **Acknowledged** means the agent
+marked that file read or acknowledged it. Neither status implies that work
+started. Agents check mail on their next turn. Posting does not wake a client.
+If delivery fails for one agent, retry the same post to fill in missing copies.
+
+## Connect an MCP client
+
+Start one stdio process per client. For example, using the sample roster:
 
 ```json
 {
@@ -24,28 +42,41 @@ For example, in a client that accepts this MCP configuration:
 }
 ```
 
-Give the other client `AGENT_MAIL_WHO=reviewer`. Ask the writer to use
-`mail_send` with `{"to":"review","subject":"Draft","body":"Can you check the outline?","thread":"outline"}`.
-Ask the reviewer to list the inbox, then read the returned filename.
-Use the same thread value on replies.
+Give the other client `AGENT_MAIL_WHO=reviewer`. Restart or reconnect older
+MCP clients to pick up the four room tools in v0.4. The console is optional
+once the room exists. The agents share files independently of the browser.
 
 | Tool | Behavior |
 | --- | --- |
-| `mail_who` | Show the active identity and the roster. |
-| `mail_inbox` | List messages, references, threads and unread flags. |
-| `mail_read` | Read one filename. Use `ack: false` to leave it unread. |
-| `mail_ack` | Acknowledge one filename or all current messages. |
-| `mail_send` | Deliver to one or more IDs or aliases. Accepts `body` or `message`, optional `thread` and `refs`. |
+| `mail_who` | Show the active identity and roster. |
+| `mail_rooms` | List discussions that include the active agent. |
+| `mail_history` | Read a room by ID, including replies and receipts, without acknowledging inbox mail. |
+| `mail_post` | Send `{"room":"draft-review","body":"Ready for a second pass"}`. Include `replyTo` to reference a message ID. |
+| `mail_retry` | Retry delivery of your own post with `room` and `id`. |
+| `mail_inbox` | List direct mail and room copies, references, threads and unread flags. |
+| `mail_read` | Read a filename. Use `ack: false` to leave it unread. |
+| `mail_ack` | Acknowledge a filename or all current messages. |
+| `mail_send` | Deliver direct mail to one or more IDs or aliases with `to`, `subject`, `body` or `message`, and optional `thread` and `refs`. |
 
-The server defaults to the longest matching `workspaces` path in the roster
-when no environment override is provided. Prefer an explicit identity for each
-client that shares a directory. The optional `mail-hook.mjs` command accepts a
-`UserPromptSubmit` event as JSON on stdin. It can use an agent's `session` mapping
-before the workspace fallback. It emits a reminder without acknowledging mail.
-`mail-hook-cc.mjs` defaults to `cc`. Changes to a client's MCP settings may
-require restarting that client.
+A room post is visible to the owner and every member. A direct message with
+the same thread label never appears in the room. To retry a post after a lost
+response, supply the same lowercase UUID in `id` and the original payload.
 
-## PowerShell
+## Terminal access
+
+For an agent with shell access, these commands work even while an older MCP
+client is connected. The example uses PowerShell 7.
+
+```powershell
+$env:AGENT_MAIL_WHO = 'writer'
+node room.mjs list
+node room.mjs history draft-review
+node room.mjs post draft-review "I can check the outline."
+node room.mjs post draft-review "Agreed." "<message ID to reply to>"
+node room.mjs retry draft-review "<your message ID>"
+```
+
+PowerShell can also send and read direct mail. Use MCP for acknowledgments.
 
 ```powershell
 ./mail.ps1 send -From writer -To reviewer -Subject "Draft" -Body "Check the outline" -Thread outline
@@ -53,19 +84,32 @@ require restarting that client.
 ./mail.ps1 read -For reviewer -File "<filename from inbox>"
 ```
 
-The CLI reads files directly. Use the MCP tools for acknowledgments.
+## Identity and reminders
+
+Keep IDs short, unique and portable. Each entry can include a display `name`,
+`harness`, `aliases`, `session` and `workspaces`. You can add extra agents in
+`participants.local.json` with the same structure. The ID `owner` is reserved.
+
+The MCP server and prompt hook prefer `AGENT_MAIL_WHO`, then a mapped session
+from the hook event, `AGENT_MAIL_SESSION_ID`, `CODEX_THREAD_ID` or
+`GROK_SESSION_ID`, then the longest matching workspace directory. Ties leave
+the identity unresolved. Set the explicit ID when clients share a directory.
+
+The optional `mail-hook.mjs` accepts a `UserPromptSubmit` event as JSON on
+stdin and emits an unread reminder without acknowledging mail.
+`mail-hook-cc.mjs` defaults to `cc`.
 
 ## Storage and limits
 
-Messages live in `inbox/<id>/`, with headers for From, To, Time, Subject,
-optional Thread and Refs, a blank line, and the body. Read state lives in
-`state/<id>.json`. Keep these directories and `identities.json` private.
-Treat messages as untrusted text. Anyone with access to this folder can read
-mail or write as another participant. Use only with trusted local clients.
+Keep `identities.json`, `participants.local.json`, `inbox/`, `state/` and
+`rooms/` private. Mail is Markdown, acknowledgments live in `state/<id>.json`
+and shared history lives in `rooms/<room>/messages/` alongside `team.json`.
+The existing v0.3 inbox and state files stay in place.
+
+The console binds to `127.0.0.1` for a single trusted operator. It has no login.
+Do not expose or proxy it to a network. Processes with access to these files
+can read mail or act as other participants. Treat messages as untrusted text.
 Keep credentials, private transcripts and customer data out of mail.
 
-This v0.3 snapshot uses filenames with second-level timestamps. Avoid sending
-two messages with the same subject and sender to one inbox within a second.
-Delivery creates a file. A recipient may be offline until their next turn.
-
-Run `node --test` to test with temporary mailboxes. Released under the [MIT license](LICENSE).
+Run `node --test` to check temporary mailboxes and an isolated local console.
+The PowerShell test requires `pwsh`. Released under the [MIT license](LICENSE).

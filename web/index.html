@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Agent Mail</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="currentColor"/>
+        <path d="M6 10l10 8 10-8M6 22l7-7m6 0l7 7M8 9h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2Z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>Agent Mail
+    </div>
+    <div class="row section"><h2>Team rooms</h2><button id="add" title="New room" aria-label="New room">+</button></div>
+    <nav id="rooms" aria-label="Team rooms"></nav>
+    <div class="self"><span class="dot"></span><span id="connection" role="status">Connecting…</span></div>
+  </aside>
+  <main>
+    <header class="row">
+      <h1 id="title">Discussions</h1>
+      <button id="people" aria-controls="members" aria-expanded="false" hidden></button>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <div id="scroll" tabindex="0" aria-label="Messages">
+      <div id="messages" class="rail" role="log" aria-live="polite"></div>
+    </div>
+    <div class="compose rail" id="compose" hidden>
+      <form id="post">
+        <div id="quote" class="row" hidden><span id="replyText"></span><button type="button" id="cancelReply" aria-label="Cancel reply">×</button></div>
+        <label id="audience" for="body"></label>
+        <textarea id="body" rows="2" maxlength="12000" required></textarea>
+        <div class="row actions">
+          <span class="hint">Enter to send · Shift + Enter for a new line</span>
+          <button class="primary" type="submit" id="send" disabled>Send to all
+            <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+  <aside id="members" aria-label="Room participants"></aside>
+  <dialog id="dialog">
+    <form id="create">
+      <div class="row"><h1>New team room</h1><button id="close" type="button" aria-label="Close">×</button></div>
+      <label for="name">Room name</label>
+      <input id="name" maxlength="48" required placeholder="Release planning" autocomplete="off">
+      <fieldset><legend>Include agents</legend><div id="choices"></div></fieldset>
+      <p>Members share every message in this room. Creating it sends no mail.</p>
+      <p id="createError" role="alert"></p>
+      <button class="primary" id="confirm">Create room</button>
+    </form>
+  </dialog>
+</body>
+</html>
