@@ -1,0 +1,7 @@
+{
+  "agents": {
+    "writer": { "aliases": ["author"], "harness": "editor" },
+    "reviewer": { "aliases": ["review"], "harness": "terminal" },
+    "cc": { "aliases": ["claude"], "harness": "claude-code" }
+  }
+}

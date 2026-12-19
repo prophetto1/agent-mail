@@ -1,0 +1,22 @@
+# Only reviewed source belongs in this repository. New files default to local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/identities.example.json
+!/mcp-server.mjs
+!/mail-hook.mjs
+!/mail-hook-cc.mjs
+!/mail.ps1
+!/test/
+/test/*
+!/test/mail.test.mjs
+
+# Runtime data is private even when moved under another directory.
+identities.json
+inbox/
+state/
+rooms/
+.env*
+*.local.*
